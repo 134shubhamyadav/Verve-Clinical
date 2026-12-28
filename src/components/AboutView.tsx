@@ -1,4 +1,5 @@
 import { BookOpen, CheckCircle2, Info, ShieldCheck, Sparkles } from 'lucide-react';
+import { formatNumber } from '../lib/format.ts';
 import type { CoherentDashboardPayload } from '../../shared/types.ts';
 
 interface AboutViewProps {
@@ -61,7 +62,7 @@ export function AboutView({ data }: AboutViewProps) {
             <li className="flex items-start gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-[#0d9488] shrink-0 mt-0.5" />
               <span>
-                <strong className="text-[#0c1f24]">Handles huge lab files smoothly:</strong> Reads rows one line at a time so nearly 1.5 million lab results can be checked without freezing.
+                <strong className="text-[#0c1f24]">Handles large lab files smoothly:</strong> Streams rows one line at a time — currently loaded {formatNumber(data.files.find((f) => f.slot === 'observations')?.rowCount ?? 0)} rows from <span className="font-mono text-xs">observations.csv</span> without freezing.
               </span>
             </li>
             <li className="flex items-start gap-2.5">
@@ -89,7 +90,7 @@ export function AboutView({ data }: AboutViewProps) {
             <li className="flex items-start gap-2.5">
               <span className="h-2 w-2 rounded-full bg-[#1565a8] mt-2 shrink-0" />
               <span>
-                <strong className="text-[#0c1f24]">Sample data until you add yours:</strong> {data.isSampleData ? 'This preview currently uses 120 realistic synthetic sample patients so you can try everything before dropping in the official 340 MB folder.' : 'You are currently viewing your loaded dataset folder.'}
+                <strong className="text-[#0c1f24]">Current dataset status:</strong> {data.isSampleData ? `Currently showing ${formatNumber(data.cleanPatientCount)} synthetic sample patients so you can explore every screen before loading a real folder.` : `Currently showing ${formatNumber(data.cleanPatientCount)} clean patients loaded from ${data.dataFolderLabel}.`}
               </span>
             </li>
             <li className="flex items-start gap-2.5">

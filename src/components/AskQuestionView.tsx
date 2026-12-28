@@ -165,7 +165,7 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
   };
 
   const applyPresetDifferencing = async () => {
-    // Runs Ages 0–90 (135 people), then Ages 0–88 (diff = 6 < 10) so the live guard blocks it!
+    // Runs two overlapping live queries against the active dataset to demonstrate the differencing guard.
     setConditionCode('44054006');
     setMedicine('any');
     setLabCode('none');

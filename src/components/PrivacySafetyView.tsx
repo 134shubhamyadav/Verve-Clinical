@@ -163,12 +163,26 @@ export function PrivacySafetyView({ data }: PrivacySafetyViewProps) {
             </div>
           </div>
           <div className="mt-5 rounded-2xl bg-[#f4f9fa] border border-[#0b6e75]/12 p-4 space-y-2 text-xs text-[#244048]">
-            <p className="font-semibold text-[#0c1f24]">Simple example:</p>
-            <p>Question A: “People with diabetes” → <strong className="tabular-nums">40</strong></p>
-            <p>Question B: “People with diabetes, except age 90+” → <strong className="tabular-nums">39</strong></p>
-            <p className="text-[#0f4c81] font-medium">
-              Subtracting A minus B reveals 1 person even though neither question showed a number under 10!
-            </p>
+            {(() => {
+              const diabetesStep = researchAnswer.funnel.find((f) => f.step === '2');
+              const baseCount = !diabetesStep?.suppressed && diabetesStep?.count ? diabetesStep.count : null;
+              return (
+                <>
+                  <p className="font-semibold text-[#0c1f24]">How subtraction reveals one person:</p>
+                  <p>
+                    Question A: “People with diabetes” →{' '}
+                    <strong className="tabular-nums">{baseCount !== null ? formatNumber(baseCount) : 'N'}</strong>
+                  </p>
+                  <p>
+                    Question B: “People with diabetes, excluding one narrow age slice” →{' '}
+                    <strong className="tabular-nums">{baseCount !== null ? formatNumber(baseCount - 1) : 'N − 1'}</strong>
+                  </p>
+                  <p className="text-[#0f4c81] font-medium">
+                    Subtracting A minus B reveals 1 person even though neither question showed a number under {privacy.minimumGroupSize} — which is why our live differencing guard blocks overlapping queries isolating fewer than {privacy.minimumGroupSize} people.
+                  </p>
+                </>
+              );
+            })()}
           </div>
         </section>
 
