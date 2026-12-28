@@ -151,7 +151,8 @@ export function CleaningView({ data }: CleaningViewProps) {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(11,110,117,0.12)" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: '#244048', fontSize: 12 }}
+                  interval={0}
+                  tick={{ fill: '#244048', fontSize: 11 }}
                   axisLine={{ stroke: 'rgba(11,110,117,0.18)' }}
                   tickLine={false}
                 />

@@ -161,7 +161,7 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Sticky Top Header */}
         <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="dh-panel rounded-[22px] px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="dh-panel !bg-white/95 backdrop-blur-md rounded-[22px] px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"

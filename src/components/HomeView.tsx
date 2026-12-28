@@ -116,7 +116,7 @@ export function HomeView({ data, onNavigate }: HomeViewProps) {
     },
     {
       icon: CalendarClock,
-      label: 'After shifting dates',
+      label: 'Date-shift check',
       value: privacy.dateShiftProof.answersMatch ? 'Same answer' : 'Check dates',
     },
   ];
