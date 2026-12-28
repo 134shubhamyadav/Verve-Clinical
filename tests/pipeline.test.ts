@@ -7,9 +7,11 @@ import {
   MINIMUM_GROUP_SIZE,
   calendarAgeOn,
   computePatientDateShift,
+  evaluateOfficialQuestion,
   extractCalendarDate,
   normalizeGenericDrugName,
   normalizeHbA1cValue,
+  parseCsvLine,
   runBadInputSuite,
   runCoherentFolderPipeline,
   runCustomCohortQuery,
@@ -78,6 +80,41 @@ test('pseudonymization, date shifting, and leak detection work deterministically
 
   assert.equal(verifyZeroIdentifierLeakage('safe output PT-1234', ['Alice', '999-12-3456']).passed, true);
   assert.equal(verifyZeroIdentifierLeakage('leaked Alice data', ['Alice']).passed, false);
+});
+
+test('parseCsvLine handles quoted commas, escaped quotes, and trailing empty fields', () => {
+  assert.deepEqual(
+    parseCsvLine('a,"b, c","d ""e"" f",'),
+    ['a', 'b, c', 'd "e" f', '']
+  );
+  assert.deepEqual(parseCsvLine('1,2,3'), ['1', '2', '3']);
+});
+
+test('evaluateOfficialQuestion enforces strict > 5.7% and strictly later calendar day boundaries', () => {
+  const mkPatient = (id: string, obsDate: string, obsVal: number) => ({
+    fakeId: id,
+    shiftDays: 12,
+    birthDate: '1980-01-01',
+    shiftedBirthDate: '1980-01-13',
+    ageNow: 46,
+    conditionCodes: ['44054006'],
+    conditionLabels: { '44054006': 'Diabetes' },
+    firstMedDates: { metformin: '2024-06-10' },
+    firstShiftedMedDates: { metformin: '2024-06-22' },
+    ageAtFirstMed: { metformin: 44 },
+    obsByCode: {
+      '4548-4': [{ d: obsDate, sd: shiftCalendarDate(obsDate, 12), v: obsVal }],
+    },
+  });
+
+  const cohort = Array.from({ length: 10 }, (_, i) => mkPatient(`PT-MATCH-${i}`, '2024-06-11', 5.8));
+  cohort.push(mkPatient('PT-SAME-DAY', '2024-06-10', 8.5));
+  cohort.push(mkPatient('PT-EXACT-57', '2024-06-15', 5.7));
+
+  const orig = evaluateOfficialQuestion(cohort, false);
+  const shifted = evaluateOfficialQuestion(cohort, true);
+  assert.equal(orig.finalCount, 10);
+  assert.equal(shifted.finalCount, 10);
 });
 
 test('end-to-end sample Coherent pipeline cleans data, blocks leaks, shifts dates accurately, and enforces min-10 queries', async () => {

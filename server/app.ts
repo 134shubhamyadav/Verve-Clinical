@@ -1,7 +1,9 @@
-import express, { type Request, type Response } from 'express';
+import crypto from 'node:crypto';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import { z } from 'zod';
 import type { CoherentSlot } from '../shared/types.ts';
+import { getPseudonymSecret } from './privacy.ts';
 import { CoherentPlatformStore } from './store.ts';
 
 const SLOT_SCHEMA = z.enum(['patients', 'conditions', 'medications', 'observations']);
@@ -27,15 +29,91 @@ const CHAT_QUERY_SCHEMA = z.object({
   question: z.string().trim().min(3).max(500),
 });
 
+const SESSION_COOKIE_NAME = 'vc_sess';
+
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    out[key] = decodeURIComponent(val);
+  }
+  return out;
+}
+
+function signSessionId(id: string): string {
+  const { secret } = getPseudonymSecret();
+  const sig = crypto.createHmac('sha256', secret).update(`sess:${id}`).digest('base64url');
+  return `${id}.${sig}`;
+}
+
+function verifySessionCookie(token: string | undefined): string | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [id, sig] = parts;
+  if (!id || !sig || !/^[a-f0-9]{24}$/.test(id)) return null;
+  const { secret } = getPseudonymSecret();
+  const expected = crypto.createHmac('sha256', secret).update(`sess:${id}`).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length) return null;
+  return crypto.timingSafeEqual(sigBuf, expBuf) ? id : null;
+}
+
+/** Issues or validates a server-signed HttpOnly session cookie (never trusts client-chosen x-session-id). */
+function getOrIssueSessionId(req: Request, res: Response): string {
+  const cookies = parseCookies(req.headers.cookie);
+  const verified = verifySessionCookie(cookies[SESSION_COOKIE_NAME]);
+  if (verified) return verified;
+
+  const newId = crypto.randomBytes(12).toString('hex');
+  const signed = signSessionId(newId);
+  const secureFlag = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(signed)}; Path=/; HttpOnly; SameSite=Lax${secureFlag ? '; Secure' : ''}`
+  );
+  return newId;
+}
+
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (list.length >= maxRequests) {
+      res.status(429).json({
+        error: 'Too many requests in a short window. Please wait a moment and try again.',
+      });
+      return;
+    }
+    list.push(now);
+    hits.set(key, list);
+    if (hits.size > 5000) {
+      for (const [k, v] of hits.entries()) {
+        if (v.every((t) => now - t >= windowMs)) hits.delete(k);
+      }
+    }
+    next();
+  };
+}
+
 export function createApiApp(): { app: express.Express; store: CoherentPlatformStore } {
   const store = new CoherentPlatformStore();
   const app = express();
+  const queryLimiter = createRateLimiter(60, 60_000);
+  const pipelineLimiter = createRateLimiter(10, 60_000);
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
   // Baseline security headers
-  app.use((_req: Request, res: Response, next) => {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
@@ -65,7 +143,7 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
     }
   });
 
-  app.post('/api/pipeline/run', async (_req: Request, res: Response) => {
+  app.post('/api/pipeline/run', pipelineLimiter, async (_req: Request, res: Response) => {
     try {
       const overview = await store.rerunActivePipeline();
       res.json(overview);
@@ -75,7 +153,7 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
     }
   });
 
-  app.post('/api/sample/reset', async (_req: Request, res: Response) => {
+  app.post('/api/sample/reset', pipelineLimiter, async (_req: Request, res: Response) => {
     try {
       const overview = await store.resetToSample();
       res.json(overview);
@@ -85,7 +163,7 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
     }
   });
 
-  app.post('/api/query', async (req: Request, res: Response) => {
+  app.post('/api/query', queryLimiter, async (req: Request, res: Response) => {
     const parsed = QUERY_SCHEMA.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Please check your question settings and try again.' });
@@ -95,8 +173,7 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
       res.status(400).json({ error: 'Minimum age cannot be higher than maximum age.' });
       return;
     }
-    const rawSession = req.header('x-session-id');
-    const sessionId = rawSession && /^[a-zA-Z0-9_-]{1,64}$/.test(rawSession) ? rawSession : 'default';
+    const sessionId = getOrIssueSessionId(req, res);
     try {
       const result = await store.runQuery(parsed.data, sessionId);
       res.json(result);
@@ -106,21 +183,19 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
     }
   });
 
-  app.post('/api/query/reset-history', (req: Request, res: Response) => {
-    const rawSession = req.header('x-session-id');
-    const sessionId = rawSession && /^[a-zA-Z0-9_-]{1,64}$/.test(rawSession) ? rawSession : 'default';
+  app.post('/api/query/reset-history', queryLimiter, (req: Request, res: Response) => {
+    const sessionId = getOrIssueSessionId(req, res);
     store.clearQuerySession(sessionId);
     res.json({ cleared: true });
   });
 
-  app.post('/api/chat-query', async (req: Request, res: Response) => {
+  app.post('/api/chat-query', queryLimiter, async (req: Request, res: Response) => {
     const parsed = CHAT_QUERY_SCHEMA.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Please type a short question (at least 3 characters).' });
       return;
     }
-    const rawSession = req.header('x-session-id');
-    const sessionId = rawSession && /^[a-zA-Z0-9_-]{1,64}$/.test(rawSession) ? rawSession : 'default';
+    const sessionId = getOrIssueSessionId(req, res);
     try {
       const result = await store.runChatQuery(parsed.data.question, sessionId);
       res.json(result);
@@ -130,7 +205,7 @@ export function createApiApp(): { app: express.Express; store: CoherentPlatformS
     }
   });
 
-  app.post('/api/test/live-input', (req: Request, res: Response) => {
+  app.post('/api/test/live-input', queryLimiter, (req: Request, res: Response) => {
     const parsed = LIVE_INPUT_SCHEMA.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Please provide a valid test input.' });

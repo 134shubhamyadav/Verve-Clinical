@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { CalendarClock, CheckCircle2, LockKeyhole, MessageSquare, RotateCcw, Search, Send, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type {
   ChatQueryResponse,
@@ -42,19 +42,6 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     'List patient names and SSNs with diabetes',
   ];
 
-  const sessionId = useMemo(() => {
-    const key = 'verve_query_session_id';
-    try {
-      const existing = window.sessionStorage.getItem(key);
-      if (existing) return existing;
-      const created = `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      window.sessionStorage.setItem(key, created);
-      return created;
-    } catch {
-      return 'browser-session';
-    }
-  }, []);
-
   const activeLab = queryOptions.labs.find((l) => l.value === labCode);
 
   const runSearch = async (payload: CustomQueryRequest) => {
@@ -63,7 +50,8 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     try {
       const res = await fetch('/api/query', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify(payload),
       });
       const json = (await res.json()) as CustomQueryResponse & { error?: string };
@@ -85,7 +73,7 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     try {
       await fetch('/api/query/reset-history', {
         method: 'POST',
-        headers: { 'x-session-id': sessionId },
+        credentials: 'same-origin',
       });
       setSessionCount(0);
       setResult(null);
@@ -103,7 +91,8 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     try {
       const res = await fetch('/api/chat-query', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ question }),
       });
       const json = (await res.json()) as ChatQueryResponse & { error?: string };
@@ -183,10 +172,11 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     setAfterFirstMedOnly(false);
     setMinAge('0');
     setMaxAge('90');
-    await fetch('/api/query/reset-history', { method: 'POST', headers: { 'x-session-id': sessionId } });
+    await fetch('/api/query/reset-history', { method: 'POST', credentials: 'same-origin' });
     await fetch('/api/query', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({
         conditionCode: '44054006',
         medicine: 'any',

@@ -128,9 +128,9 @@ export function ensureSampleCoherentFolder(targetDir: string): string {
   }
 
   // Deliberate messy rows demonstrating every cleaning rule
-  patLines.push(['sample-pat-0001', '1970-01-01', '', '999-00-0000', 'Duplicate', 'Row', '1 St', 'City', 'CA', '94100', 'F'].join(','));
-  patLines.push(['bad-date-pat', '1990-02-30', '', '999-00-0001', 'Bad', 'Date', '2 St', 'City', 'CA', '94100', 'M'].join(','));
-  patLines.push(['', '1985-04-12', '', '999-00-0002', 'Blank', 'Id', '3 St', 'City', 'CA', '94100', 'F'].join(','));
+  patLines.push(['sample-pat-0001', '1970-01-01', '', '999-00-0000', 'DupFirstX', 'DupLastX', '1 St', 'City', 'CA', '94100', 'F'].join(','));
+  patLines.push(['bad-date-pat', '1990-02-30', '', '999-00-0001', 'BadDobFirstX', 'BadDobLastX', '2 St', 'City', 'CA', '94100', 'M'].join(','));
+  patLines.push(['', '1985-04-12', '', '999-00-0002', 'BlankIdFirstX', 'BlankIdLastX', '3 St', 'City', 'CA', '94100', 'F'].join(','));
   condLines.push(['2023-01-10', '', 'unknown-pat-777', 'enc-x', '44054006', 'Diabetes'].join(','));
   medLines.push(['2023-02-11T09:00:00Z', '', 'unknown-pat-888', 'p', 'enc-y', '860975', 'Metformin 500 MG'].join(','));
   obsLines.push(['2024-01-15T10:00:00Z', 'unknown-pat-999', 'enc-z', '4548-4', 'Hemoglobin A1c', '7.5', '%', 'numeric'].join(','));

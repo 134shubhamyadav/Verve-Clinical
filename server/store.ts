@@ -70,7 +70,14 @@ export class CoherentPlatformStore {
   private activeFolder: string = SAMPLE_DIR;
   private auditHistory: RunHistoryEntry[] = [];
   private initPromise: Promise<void> | null = null;
+  private pipelineLock: Promise<unknown> = Promise.resolve();
   private queryHistoryBySession = new Map<string, Array<{ description: string; ids: Set<string> }>>();
+
+  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.pipelineLock.then(fn, fn);
+    this.pipelineLock = next.then(() => undefined, () => undefined);
+    return next;
+  }
 
   public async ensureReady(): Promise<void> {
     if (this.snapshot) return;
@@ -226,46 +233,50 @@ export class CoherentPlatformStore {
 
   public async rerunActivePipeline(): Promise<CoherentDashboardPayload> {
     await this.ensureReady();
-    if (this.activeFolder === UPLOADED_DIR && hasAllFourCsvs(UPLOADED_DIR)) {
-      const snap = await this.runFromFolder(UPLOADED_DIR, false, 'Uploaded data folder');
+    return this.runSerialized(async () => {
+      if (this.activeFolder === UPLOADED_DIR && hasAllFourCsvs(UPLOADED_DIR)) {
+        const snap = await this.runFromFolder(UPLOADED_DIR, false, 'Uploaded data folder');
+        return snap.payload;
+      }
+      if (hasAllFourCsvs(DEFAULT_REAL_DIR)) {
+        this.activeFolder = DEFAULT_REAL_DIR;
+        const snap = await this.runFromFolder(DEFAULT_REAL_DIR, false, 'coherent-clinical-data-csv');
+        return snap.payload;
+      }
+      if (hasAllFourCsvs(ROOT_DIR)) {
+        this.activeFolder = ROOT_DIR;
+        const snap = await this.runFromFolder(ROOT_DIR, false, 'Project CSV dataset (root folder)');
+        return snap.payload;
+      }
+      // On Vercel / bundled snapshot deployments without raw CSVs on disk, keep the bundled real snapshot
+      if (this.snapshot && !this.snapshot.payload.isSampleData) {
+        return this.snapshot.payload;
+      }
+      const isSample = this.activeFolder === SAMPLE_DIR;
+      const label = isSample ? 'Sample preview (ready for your real data)' : 'Uploaded data folder';
+      const snap = await this.runFromFolder(this.activeFolder, isSample, label);
       return snap.payload;
-    }
-    if (hasAllFourCsvs(DEFAULT_REAL_DIR)) {
-      this.activeFolder = DEFAULT_REAL_DIR;
-      const snap = await this.runFromFolder(DEFAULT_REAL_DIR, false, 'coherent-clinical-data-csv');
-      return snap.payload;
-    }
-    if (hasAllFourCsvs(ROOT_DIR)) {
-      this.activeFolder = ROOT_DIR;
-      const snap = await this.runFromFolder(ROOT_DIR, false, 'Project CSV dataset (root folder)');
-      return snap.payload;
-    }
-    // On Vercel / bundled snapshot deployments without raw CSVs on disk, keep the bundled real snapshot
-    if (this.snapshot && !this.snapshot.payload.isSampleData) {
-      return this.snapshot.payload;
-    }
-    const isSample = this.activeFolder === SAMPLE_DIR;
-    const label = isSample ? 'Sample preview (ready for your real data)' : 'Uploaded data folder';
-    const snap = await this.runFromFolder(this.activeFolder, isSample, label);
-    return snap.payload;
+    });
   }
 
   public async resetToSample(): Promise<CoherentDashboardPayload> {
-    if (fs.existsSync(UPLOADED_DIR)) {
-      try {
-        fs.rmSync(UPLOADED_DIR, { recursive: true, force: true });
-      } catch {
-        // Ignore cleanup failures
+    return this.runSerialized(async () => {
+      if (fs.existsSync(UPLOADED_DIR)) {
+        try {
+          fs.rmSync(UPLOADED_DIR, { recursive: true, force: true });
+        } catch {
+          // Ignore cleanup failures
+        }
       }
-    }
-    ensureSampleCoherentFolder(SAMPLE_DIR);
-    this.activeFolder = SAMPLE_DIR;
-    const snap = await this.runFromFolder(
-      SAMPLE_DIR,
-      true,
-      'Sample preview (ready for your real data)'
-    );
-    return snap.payload;
+      ensureSampleCoherentFolder(SAMPLE_DIR);
+      this.activeFolder = SAMPLE_DIR;
+      const snap = await this.runFromFolder(
+        SAMPLE_DIR,
+        true,
+        'Sample preview (ready for your real data)'
+      );
+      return snap.payload;
+    });
   }
 
   public async getOverview(): Promise<CoherentDashboardPayload> {

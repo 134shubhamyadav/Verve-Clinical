@@ -46,3 +46,9 @@ npm run build
 - **About & Notes:** Readable one-page summary covering design choices, limits, what was left out, and the honest AI log.
 
 See [ONE_PAGE_SUMMARY.md](ONE_PAGE_SUMMARY.md) for the concise project write-up and [DEMO_SCRIPT.md](DEMO_SCRIPT.md) for a 3-minute walkthrough script.
+
+## Honest engineering limits & security notes
+- **Synthetic demo only (no auth/RBAC):** This platform runs exclusively on synthetic MITRE Coherent data. Before connecting any real clinical data, add authenticated user accounts, role-based access control, TLS, and legal/compliance review.
+- **Session & rate-limit storage:** Differencing-attack query history uses **server-issued HMAC-signed `HttpOnly` cookies** (`vc_sess`) — client-supplied session headers are ignored — and per-IP sliding-window rate limits. Across multiple serverless instances, move session history and rate limits to a shared store (e.g., Redis or PostgreSQL).
+- **Pseudonymization ≠ anonymization:** Replacing IDs and shifting dates reduces direct exposure, but deterministic transforms can still link across releases if secrets are mishandled.
+- **No browser file upload UI:** Intentionally omitted from the public explorer; reusable ingestion runs via `npm run pipeline -- --data <folder>`.

@@ -434,16 +434,18 @@ export async function runCoherentFolderPipeline(options: RunFolderOptions): Prom
         return;
       }
 
-      // Collect sample of sensitive raw tokens to run post-pipeline leak verification
-      if (rawSensitiveTokens.length < 300) {
-        rawSensitiveTokens.push(rawId);
-        const first = colVal(vals, idx, 'FIRST');
-        const last = colVal(vals, idx, 'LAST');
-        const ssn = colVal(vals, idx, 'SSN');
-        if (first && first.length >= 4) rawSensitiveTokens.push(first);
-        if (last && last.length >= 4) rawSensitiveTokens.push(last);
-        if (ssn && ssn.length >= 6) rawSensitiveTokens.push(ssn);
-      }
+      // Collect ALL patients' direct identifier tokens for a complete post-run leak check
+      rawSensitiveTokens.push(rawId);
+      const first = colVal(vals, idx, 'FIRST');
+      const last = colVal(vals, idx, 'LAST');
+      const ssn = colVal(vals, idx, 'SSN');
+      const passport = colVal(vals, idx, 'PASSPORT');
+      const drivers = colVal(vals, idx, 'DRIVERS');
+      if (first && first.length >= 4) rawSensitiveTokens.push(first);
+      if (last && last.length >= 4) rawSensitiveTokens.push(last);
+      if (ssn && ssn.length >= 6) rawSensitiveTokens.push(ssn);
+      if (passport && passport.length >= 6) rawSensitiveTokens.push(passport);
+      if (drivers && drivers.length >= 6) rawSensitiveTokens.push(drivers);
 
       if (patientsByRawId.has(rawId)) {
         patDupes += 1;
