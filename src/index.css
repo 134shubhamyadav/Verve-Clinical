@@ -1,0 +1,413 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-vc-blue: #1565a8;
+  --color-vc-navy: #0f4c81;
+  --color-vc-teal: #0d9488;
+  --color-vc-emerald: #0f766e;
+  --color-vc-ink: #0c1f24;
+  --color-vc-ink2: #244048;
+  --color-vc-dim: #566f76;
+  --color-vc-soft: #eff6f7;
+  --color-vc-mist: #e5f3f2;
+}
+
+:root {
+  color-scheme: light;
+  --dh-bg: linear-gradient(160deg, #f8fbfb 0%, #edf6f6 44%, #d9ebf2 100%);
+  --dh-panel: #ffffff;
+  --dh-soft: #eff6f7;
+  --dh-ink: #0c1f24;
+  --dh-ink2: #244048;
+  --dh-dim: #566f76;
+  --dh-blue: #1565a8;
+  --dh-blue2: #0f4c81;
+  --dh-teal: #0d9488;
+  --dh-emerald: #0f766e;
+  --dh-cta: linear-gradient(92deg, #0f4c81 0%, #0b7a80 54%, #109e78 100%);
+  --dh-line: rgba(11, 110, 117, 0.14);
+  --dh-line-subtle: rgba(11, 110, 117, 0.09);
+  --dh-glass: rgba(255, 255, 255, 0.9);
+  --dh-shadow: 0 22px 58px rgba(15, 76, 129, 0.08), 0 4px 16px rgba(12, 31, 36, 0.03);
+  --dh-shadow-sm: 0 10px 26px rgba(13, 148, 136, 0.07);
+  --vc-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html, body {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color: var(--dh-ink);
+    background: var(--dh-bg) fixed;
+    letter-spacing: -0.012em;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  button:not(:disabled), a[href] {
+    cursor: pointer;
+    transition: transform 180ms var(--vc-ease), background-color 180ms var(--vc-ease), border-color 180ms var(--vc-ease), color 180ms var(--vc-ease), box-shadow 220ms var(--vc-ease);
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.975);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth keyframes (compositor-only transform & opacity) */
+@keyframes vc-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes vc-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes vc-drawer-slide {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes vc-backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vc-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes vc-step-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.vc-page-enter {
+  animation: vc-fade-up 340ms var(--vc-ease) both;
+}
+
+.vc-panel-reveal {
+  animation: vc-panel-in 280ms var(--vc-ease) both;
+}
+
+.vc-drawer-in {
+  animation: vc-drawer-slide 280ms var(--vc-ease) both;
+}
+
+.vc-backdrop-in {
+  animation: vc-backdrop-fade 220ms ease-out both;
+}
+
+/* Staggered reveal for cards, rows, and timeline steps */
+.vc-stagger > * {
+  animation: vc-fade-up 360ms var(--vc-ease) both;
+}
+.vc-stagger > *:nth-child(1) { animation-delay: 25ms; }
+.vc-stagger > *:nth-child(2) { animation-delay: 65ms; }
+.vc-stagger > *:nth-child(3) { animation-delay: 105ms; }
+.vc-stagger > *:nth-child(4) { animation-delay: 145ms; }
+.vc-stagger > *:nth-child(5) { animation-delay: 185ms; }
+.vc-stagger > *:nth-child(6) { animation-delay: 225ms; }
+.vc-stagger > *:nth-child(7) { animation-delay: 265ms; }
+.vc-stagger > *:nth-child(8) { animation-delay: 305ms; }
+
+.dh-stepper > li {
+  animation: vc-step-in 380ms var(--vc-ease) both;
+}
+.dh-stepper > li:nth-child(1) { animation-delay: 40ms; }
+.dh-stepper > li:nth-child(2) { animation-delay: 95ms; }
+.dh-stepper > li:nth-child(3) { animation-delay: 150ms; }
+.dh-stepper > li:nth-child(4) { animation-delay: 205ms; }
+.dh-stepper > li:nth-child(5) { animation-delay: 260ms; }
+.dh-stepper > li:nth-child(6) { animation-delay: 315ms; }
+.dh-stepper > li:nth-child(7) { animation-delay: 370ms; }
+
+.dh-board ul > li {
+  animation: vc-row-in 300ms var(--vc-ease) both;
+}
+.dh-board ul > li:nth-child(1) { animation-delay: 40ms; }
+.dh-board ul > li:nth-child(2) { animation-delay: 80ms; }
+.dh-board ul > li:nth-child(3) { animation-delay: 120ms; }
+.dh-board ul > li:nth-child(4) { animation-delay: 160ms; }
+.dh-board ul > li:nth-child(5) { animation-delay: 200ms; }
+.dh-board ul > li:nth-child(6) { animation-delay: 240ms; }
+.dh-board ul > li:nth-child(7) { animation-delay: 280ms; }
+
+/* Smooth accordion expand/collapse */
+.vc-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms var(--vc-ease), opacity 240ms ease;
+  opacity: 0;
+}
+.vc-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.vc-accordion-inner {
+  overflow: hidden;
+}
+
+.dh-panel {
+  background: var(--dh-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--dh-line);
+  border-radius: 26px;
+  box-shadow: var(--dh-shadow);
+  transition: border-color 220ms var(--vc-ease), box-shadow 260ms var(--vc-ease);
+}
+
+.dh-panel-soft {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--dh-line);
+  border-radius: 22px;
+  box-shadow: var(--dh-shadow-sm);
+  transition: transform 220ms var(--vc-ease), border-color 200ms var(--vc-ease), box-shadow 240ms var(--vc-ease);
+}
+
+.dh-panel-soft:hover {
+  box-shadow: 0 14px 32px rgba(13, 148, 136, 0.12);
+}
+
+.dh-board {
+  background: rgba(255, 255, 255, 0.91);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--dh-line);
+  border-radius: 26px;
+  box-shadow: 0 26px 66px rgba(15, 76, 129, 0.1);
+  transition: box-shadow 260ms var(--vc-ease);
+}
+
+.dh-board-row {
+  background: #ffffff;
+  border: 1px solid var(--dh-line);
+  border-radius: 999px;
+  min-height: 46px;
+  padding: 6px 14px 6px 7px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: transform 180ms var(--vc-ease), border-color 180ms var(--vc-ease), box-shadow 180ms var(--vc-ease), background-color 180ms var(--vc-ease);
+}
+
+.dh-board-row:hover {
+  transform: translate3d(2px, 0, 0);
+  border-color: rgba(13, 148, 136, 0.34);
+  box-shadow: 0 6px 16px rgba(13, 148, 136, 0.1);
+}
+
+.dh-board-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: #e2f2f1;
+  color: #0b6e75;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform 200ms var(--vc-ease), background-color 200ms var(--vc-ease);
+}
+
+.dh-board-row:hover .dh-board-icon {
+  transform: scale(1.06);
+  background: #d5ebe9;
+}
+
+.dh-gradient-text {
+  background: var(--dh-cta);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dh-btn-gold {
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  color: #ffffff;
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  border-radius: 999px;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.25), 0 8px 20px rgba(13, 148, 136, 0.28);
+  transition: transform 200ms var(--vc-ease), box-shadow 220ms var(--vc-ease), filter 180ms ease;
+}
+
+.dh-btn-gold:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translate3d(0, -1.5px, 0);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.34), 0 14px 28px rgba(13, 148, 136, 0.36);
+}
+
+.dh-btn-gold:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.dh-btn-blue {
+  background: linear-gradient(95deg, #0f4c81 0%, #1565a8 100%);
+  color: #ffffff;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 8px 20px rgba(15, 76, 129, 0.24);
+  transition: transform 200ms var(--vc-ease), box-shadow 220ms var(--vc-ease), filter 180ms ease;
+}
+
+.dh-btn-blue:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translate3d(0, -1.5px, 0);
+  box-shadow: 0 14px 28px rgba(15, 76, 129, 0.34);
+}
+
+.dh-btn-ghost {
+  background: rgba(255, 255, 255, 0.88);
+  color: #0c1f24;
+  border: 1px solid var(--dh-line);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(11, 110, 117, 0.06);
+  transition: background-color 180ms var(--vc-ease), border-color 180ms var(--vc-ease), transform 200ms var(--vc-ease), box-shadow 200ms var(--vc-ease);
+}
+
+.dh-btn-ghost:hover:not(:disabled) {
+  background: #ffffff;
+  transform: translate3d(0, -1px, 0);
+  border-color: rgba(13, 148, 136, 0.4);
+  box-shadow: 0 8px 18px rgba(11, 110, 117, 0.1);
+}
+
+.dh-input {
+  background: #ffffff;
+  color: #0c1f24;
+  border: 1px solid var(--dh-line);
+  border-radius: 12px;
+  transition: border-color 180ms var(--vc-ease), box-shadow 180ms var(--vc-ease);
+}
+
+.dh-input:focus {
+  outline: none;
+  border-color: #0d9488;
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.14);
+}
+
+/* Vertical execution stepper */
+.dh-stepper {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dh-stepper::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: 17px;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(15, 76, 129, 0.24), rgba(13, 148, 136, 0.28));
+}
+
+.dh-step-node {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: transform 220ms var(--vc-ease), box-shadow 220ms var(--vc-ease);
+}
+
+.dh-stepper > li:hover .dh-step-node {
+  transform: scale(1.08);
+}
+
+.dh-step-done {
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  color: #ffffff;
+  border: 2px solid #0d9488;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.26);
+}
+
+.dh-step-warn {
+  background: #e5f0f9;
+  color: #0f4c81;
+  border: 2px solid #1565a8;
+}
+
+.dh-step-error {
+  background: #fef2f2;
+  color: #b42318;
+  border: 2px solid #b42318;
+}
+
+.dh-step-idle {
+  background: #ffffff;
+  color: #566f76;
+  border: 2px solid var(--dh-line);
+}
+
+/* Table row hover smoothness */
+tbody > tr {
+  transition: background-color 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
