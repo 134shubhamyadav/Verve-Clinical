@@ -104,6 +104,43 @@ export interface CustomQueryResponse {
   description: string;
   dateMode: 'original' | 'shifted';
   minimumGroupSize: number;
+  blockedReason?: 'small_group' | 'differencing_risk';
+  sessionQueryCount?: number;
+}
+
+export interface SensitivityAnalysis {
+  strictLaterCount: number | null;
+  sameDayIncludedCount: number | null;
+  sameDayDifference: number;
+  allAgesCount: number | null;
+  under18Excluded: number;
+  earliestVsShiftedMatch: boolean;
+}
+
+export interface LiveInputTestRequest {
+  kind: 'date' | 'hba1c' | 'drug';
+  value: string;
+  unit?: string;
+}
+
+export interface LiveInputTestResponse {
+  kind: 'date' | 'hba1c' | 'drug';
+  accepted: boolean;
+  status: 'fixed' | 'accepted' | 'blocked';
+  headline: string;
+  normalizedValue: string | null;
+  explanation: string;
+}
+
+export interface ChatQueryResponse {
+  question: string;
+  reply: string;
+  allowed: boolean;
+  count: number | null;
+  understoodTags: string[];
+  parsedQuery: CustomQueryRequest;
+  blockedReason?: 'small_group' | 'differencing_risk' | 'pii_request' | 'unrecognized';
+  sessionQueryCount?: number;
 }
 
 export interface QueryOptionItem {

@@ -8,19 +8,17 @@ import {
   Home,
   Menu,
   ShieldCheck,
-  Upload,
   X,
 } from 'lucide-react';
-import type { CoherentDashboardPayload, CoherentSlot } from '../shared/types.ts';
+import type { CoherentDashboardPayload } from '../shared/types.ts';
 import { AboutView } from './components/AboutView.tsx';
 import { AskQuestionView } from './components/AskQuestionView.tsx';
 import { CleaningView } from './components/CleaningView.tsx';
-import { DataUploadView } from './components/DataUploadView.tsx';
 import { HomeView } from './components/HomeView.tsx';
 import { PrivacySafetyView } from './components/PrivacySafetyView.tsx';
 import { TestMistakesView } from './components/TestMistakesView.tsx';
 
-type PageId = 'home' | 'upload' | 'cleaning' | 'privacy' | 'ask' | 'tests' | 'about';
+type PageId = 'home' | 'cleaning' | 'privacy' | 'ask' | 'tests' | 'about';
 
 interface NavItem {
   id: PageId;
@@ -31,7 +29,6 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'Home', subtitle: 'Overview & main answer', icon: Home },
-  { id: 'upload', label: 'Add Your Data', subtitle: 'Load or swap the four CSV files', icon: Upload },
   { id: 'cleaning', label: 'Cleaning Summary', subtitle: 'What was fixed or removed', icon: ClipboardList },
   { id: 'privacy', label: 'Privacy & Safety', subtitle: 'Made-up IDs & shifted dates', icon: ShieldCheck },
   { id: 'ask', label: 'Ask a Question', subtitle: 'Safe counts-only explorer', icon: HelpCircle },
@@ -44,8 +41,6 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [data, setData] = useState<CoherentDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busySlot, setBusySlot] = useState<CoherentSlot | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   const showToast = (kind: 'success' | 'error', text: string) => {
@@ -80,67 +75,6 @@ export default function App() {
       setActivePage(valid.id);
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const handleUploadFile = async (slot: CoherentSlot, file: File) => {
-    setIsBusy(true);
-    setBusySlot(slot);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch(`/api/files/${slot}`, {
-        method: 'POST',
-        body: formData,
-      });
-      const json = (await res.json()) as CoherentDashboardPayload & { error?: string };
-      if (!res.ok) {
-        showToast('error', json.error ?? `Could not process ${file.name}.`);
-        return;
-      }
-      setData(json);
-      showToast('success', `${slot}.csv updated and cleaned successfully.`);
-    } catch {
-      showToast('error', `Upload failed for ${file.name}. Please try again.`);
-    } finally {
-      setBusySlot(null);
-      setIsBusy(false);
-    }
-  };
-
-  const handleRerun = async () => {
-    setIsBusy(true);
-    try {
-      const res = await fetch('/api/pipeline/run', { method: 'POST' });
-      const json = (await res.json()) as CoherentDashboardPayload & { error?: string };
-      if (!res.ok) {
-        showToast('error', json.error ?? 'Could not re-check the files.');
-        return;
-      }
-      setData(json);
-      showToast('success', 'All four files re-checked and updated.');
-    } catch {
-      showToast('error', 'Could not reach the server to re-check files.');
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const handleResetSample = async () => {
-    setIsBusy(true);
-    try {
-      const res = await fetch('/api/sample/reset', { method: 'POST' });
-      const json = (await res.json()) as CoherentDashboardPayload & { error?: string };
-      if (!res.ok) {
-        showToast('error', json.error ?? 'Could not restore the sample preview.');
-        return;
-      }
-      setData(json);
-      showToast('success', 'Sample preview restored.');
-    } catch {
-      showToast('error', 'Could not restore the sample preview.');
-    } finally {
-      setIsBusy(false);
     }
   };
 
@@ -288,15 +222,6 @@ export default function App() {
             </div>
           ) : activePage === 'home' ? (
             <HomeView data={data} onNavigate={handleNavigate} />
-          ) : activePage === 'upload' ? (
-            <DataUploadView
-              data={data}
-              busySlot={busySlot}
-              isBusy={isBusy}
-              onUploadFile={handleUploadFile}
-              onRerun={handleRerun}
-              onResetSample={handleResetSample}
-            />
           ) : activePage === 'cleaning' ? (
             <CleaningView data={data} />
           ) : activePage === 'privacy' ? (

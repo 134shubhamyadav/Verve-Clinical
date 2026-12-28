@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 
 let cachedEphemeralSecret: string | null = null;
 
-function getPseudonymSecret(): { secret: string; fromEnv: boolean } {
+export function getPseudonymSecret(): { secret: string; fromEnv: boolean } {
   const envSecret = process.env.PSEUDONYM_SECRET?.trim();
   if (envSecret && envSecret.length > 0) {
     return { secret: envSecret, fromEnv: true };

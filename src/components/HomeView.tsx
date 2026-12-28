@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
@@ -6,6 +7,7 @@ import {
   FileSpreadsheet,
   HelpCircle,
   LockKeyhole,
+  Scale,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -19,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { CoherentDashboardPayload } from '../../shared/types.ts';
+import type { CoherentDashboardPayload, SensitivityAnalysis } from '../../shared/types.ts';
 import { formatDateTime, formatNumber } from '../lib/format.ts';
 
 interface HomeViewProps {
@@ -29,6 +31,17 @@ interface HomeViewProps {
 
 export function HomeView({ data, onNavigate }: HomeViewProps) {
   const { researchAnswer, privacy } = data;
+  const [sensitivity, setSensitivity] = useState<SensitivityAnalysis | null>(null);
+
+  useEffect(() => {
+    fetch('/api/sensitivity')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: SensitivityAnalysis | null) => {
+        if (json) setSensitivity(json);
+      })
+      .catch(() => {});
+  }, [data.lastRunId]);
+
   const displayAnswer = researchAnswer.suppressed
     ? '< 10'
     : formatNumber(researchAnswer.finalCount);
@@ -45,8 +58,8 @@ export function HomeView({ data, onNavigate }: HomeViewProps) {
       num: '1',
       title: 'Load the four files',
       desc: 'Connect people, diagnoses, medicines, and lab results from one folder.',
-      page: 'upload',
-      action: 'Manage files',
+      page: 'cleaning',
+      action: 'See loaded totals',
       done: data.files.every((f) => f.rowCount > 0),
     },
     {
@@ -128,10 +141,10 @@ export function HomeView({ data, onNavigate }: HomeViewProps) {
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('upload')}
+            onClick={() => onNavigate('cleaning')}
             className="dh-btn-blue shrink-0 px-4 py-2 text-sm font-semibold inline-flex items-center justify-center gap-2"
           >
-            Add real data
+            View summary
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>
@@ -215,6 +228,60 @@ export function HomeView({ data, onNavigate }: HomeViewProps) {
               </button>
             </div>
           </section>
+
+          {/* Decision Impact / Sensitivity Analysis */}
+          {sensitivity && !researchAnswer.suppressed && (
+            <section className="dh-panel p-6 sm:p-7">
+              <div className="flex items-start gap-3 mb-4">
+                <span className="h-10 w-10 rounded-2xl bg-[#e7f1fa] text-[#0f4c81] grid place-items-center shrink-0">
+                  <Scale className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-lg font-bold text-[#0c1f24]">
+                    Why {formatNumber(sensitivity.strictLaterCount)}, not {formatNumber(sensitivity.sameDayIncludedCount)}?
+                  </h3>
+                  <p className="text-sm text-[#566f76] mt-0.5">
+                    Live sensitivity proof showing how strict date and age rules protect the exact research answer.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-2xl bg-[#eff8f7] border border-[#0d9488]/20 p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0f766e]">
+                    Strictly later day (&gt;)
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#0c1f24]">
+                    {formatNumber(sensitivity.strictLaterCount)}
+                  </p>
+                  <p className="text-xs text-[#244048] mt-1">
+                    Official answer using calendar dates as written.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#f4f9fa] border border-[#0b6e75]/12 p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0f4c81]">
+                    If same-day included (&gt;=)
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#0c1f24]">
+                    {formatNumber(sensitivity.sameDayIncludedCount)}
+                  </p>
+                  <p className="text-xs text-[#244048] mt-1">
+                    {formatNumber(sensitivity.sameDayDifference)} people had HbA1c on the exact same day and are properly excluded.
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#f4f9fa] border border-[#0b6e75]/12 p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0f4c81]">
+                    Under-18 check
+                  </p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#0c1f24]">
+                    {formatNumber(sensitivity.under18Excluded)}
+                  </p>
+                  <p className="text-xs text-[#244048] mt-1">
+                    Excluded for age &lt; 18 at first dose ({formatNumber(sensitivity.allAgesCount)} across all ages).
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* How the Answer Was Built Chart */}
           <section className="dh-panel p-6 sm:p-7">
@@ -369,10 +436,10 @@ export function HomeView({ data, onNavigate }: HomeViewProps) {
             <div className="mt-5 pt-4 border-t border-[#0b6e75]/12 space-y-2">
               <button
                 type="button"
-                onClick={() => onNavigate('upload')}
+                onClick={() => onNavigate('ask')}
                 className="dh-btn-blue w-full py-2.5 text-sm font-semibold"
               >
-                Upload or swap files
+                Ask a research question
               </button>
               <a
                 href="/api/export/summary-csv"

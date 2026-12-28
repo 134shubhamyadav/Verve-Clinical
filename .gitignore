@@ -8,4 +8,8 @@ coverage/
 !.env.example
 runtime_data/
 coherent-clinical-data-csv/
+/patients.csv
+/conditions.csv
+/medications.csv
+/observations.csv
 *.zip

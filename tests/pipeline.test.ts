@@ -6,14 +6,17 @@ import { test } from 'node:test';
 import {
   MINIMUM_GROUP_SIZE,
   calendarAgeOn,
+  computePatientDateShift,
   extractCalendarDate,
   normalizeGenericDrugName,
   normalizeHbA1cValue,
   runBadInputSuite,
   runCoherentFolderPipeline,
   runCustomCohortQuery,
+  shiftCalendarDate,
 } from '../server/coherent.ts';
 import { ensureSampleCoherentFolder } from '../server/sample_coherent.ts';
+import { pseudonymizeId, verifyZeroIdentifierLeakage } from '../server/privacy.ts';
 
 test('extractCalendarDate trims timestamps, normalizes formats, and rejects impossible dates', () => {
   const ts = extractCalendarDate('2023-07-14T19:45:00Z', { disallowFuture: true });
@@ -60,6 +63,21 @@ test('calendarAgeOn handles birthdays before, on, and after reference date', () 
   assert.equal(calendarAgeOn('2005-06-15', '2023-06-14'), 17);
   assert.equal(calendarAgeOn('2005-06-15', '2023-06-15'), 18);
   assert.equal(calendarAgeOn('2005-06-15', '2023-06-16'), 18);
+});
+
+test('pseudonymization, date shifting, and leak detection work deterministically', () => {
+  const id1 = pseudonymizeId('patient-abc-123', 'test-secret');
+  const id2 = pseudonymizeId('  PATIENT-ABC-123 ', 'test-secret');
+  assert.equal(id1, id2);
+  assert.ok(id1.startsWith('PT-'));
+
+  const shift = computePatientDateShift('patient-abc-123');
+  assert.ok(shift !== 0 && Math.abs(shift) <= 180);
+  const shifted = shiftCalendarDate('2024-03-10', shift);
+  assert.equal(shiftCalendarDate(shifted, -shift), '2024-03-10');
+
+  assert.equal(verifyZeroIdentifierLeakage('safe output PT-1234', ['Alice', '999-12-3456']).passed, true);
+  assert.equal(verifyZeroIdentifierLeakage('leaked Alice data', ['Alice']).passed, false);
 });
 
 test('end-to-end sample Coherent pipeline cleans data, blocks leaks, shifts dates accurately, and enforces min-10 queries', async () => {

@@ -147,7 +147,7 @@ export function CleaningView({ data }: CleaningViewProps) {
           </p>
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 8, right: 8, left: -14, bottom: 4 }}>
+              <BarChart data={chartData} margin={{ top: 8, right: 8, left: 4, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(11,110,117,0.12)" vertical={false} />
                 <XAxis
                   dataKey="name"
@@ -155,7 +155,19 @@ export function CleaningView({ data }: CleaningViewProps) {
                   axisLine={{ stroke: 'rgba(11,110,117,0.18)' }}
                   tickLine={false}
                 />
-                <YAxis tick={{ fill: '#566f76', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis
+                  width={50}
+                  tick={{ fill: '#566f76', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v: number) =>
+                    v >= 1_000_000
+                      ? `${(v / 1_000_000).toFixed(1)}M`
+                      : v >= 1_000
+                        ? `${Math.round(v / 1_000)}K`
+                        : String(v)
+                  }
+                />
                 <Tooltip
                   contentStyle={{
                     borderRadius: '14px',

@@ -1,12 +1,38 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, RefreshCw, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
-import type { BadInputTestResult } from '../../shared/types.ts';
+import { useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, ChevronDown, FlaskConical, RefreshCw, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
+import type { BadInputTestResult, LiveInputTestRequest, LiveInputTestResponse } from '../../shared/types.ts';
 
 export function TestMistakesView() {
   const [tests, setTests] = useState<BadInputTestResult[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [sandboxKind, setSandboxKind] = useState<LiveInputTestRequest['kind']>('hba1c');
+  const [sandboxValue, setSandboxValue] = useState('53');
+  const [sandboxUnit, setSandboxUnit] = useState('mmol/mol');
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const [sandboxResult, setSandboxResult] = useState<LiveInputTestResponse | null>(null);
+
+  const runSandbox = async (e: FormEvent) => {
+    e.preventDefault();
+    setSandboxBusy(true);
+    try {
+      const res = await fetch('/api/test/live-input', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: sandboxKind,
+          value: sandboxValue,
+          unit: sandboxKind === 'hba1c' ? sandboxUnit : undefined,
+        }),
+      });
+      const json = (await res.json()) as LiveInputTestResponse;
+      if (res.ok) setSandboxResult(json);
+    } finally {
+      setSandboxBusy(false);
+    }
+  };
 
   const loadTests = async () => {
     setLoading(true);
@@ -73,6 +99,101 @@ export function TestMistakesView() {
           {errorMsg}
         </div>
       )}
+
+      {/* Interactive Break-It-Yourself Sandbox */}
+      <section className="dh-panel p-6 sm:p-7">
+        <div className="flex items-start gap-3 mb-4">
+          <span className="h-10 w-10 rounded-2xl bg-[#e3f4f2] text-[#0f766e] grid place-items-center shrink-0">
+            <FlaskConical className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="text-lg font-bold text-[#0c1f24]">Break it yourself — live input sandbox</h3>
+            <p className="text-sm text-[#566f76]">
+              Type any messy date, HbA1c lab reading, or prescription name to test our real cleaning functions directly.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={runSandbox} className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)_140px_auto] gap-3 items-end">
+          <label className="block">
+            <span className="text-xs font-semibold text-[#244048]">Input type</span>
+            <select
+              value={sandboxKind}
+              onChange={(e) => {
+                const k = e.target.value as LiveInputTestRequest['kind'];
+                setSandboxKind(k);
+                setSandboxResult(null);
+                if (k === 'date') setSandboxValue('2024-02-30');
+                else if (k === 'hba1c') { setSandboxValue('53'); setSandboxUnit('mmol/mol'); }
+                else setSandboxValue('24 HR Metformin hydrochloride 500 MG Tablet');
+              }}
+              className="dh-input mt-1 w-full px-3 py-2.5 text-sm"
+            >
+              <option value="hba1c">HbA1c lab value</option>
+              <option value="date">Calendar date</option>
+              <option value="drug">Prescription name</option>
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-semibold text-[#244048]">Value to test</span>
+            <input
+              type="text"
+              value={sandboxValue}
+              onChange={(e) => setSandboxValue(e.target.value)}
+              placeholder={sandboxKind === 'date' ? 'e.g. 2024-02-30' : sandboxKind === 'hba1c' ? 'e.g. 53 or 7.2' : 'e.g. Lisinopril 10 MG Tablet'}
+              className="dh-input mt-1 w-full px-3.5 py-2.5 text-sm"
+            />
+          </label>
+
+          {sandboxKind === 'hba1c' ? (
+            <label className="block">
+              <span className="text-xs font-semibold text-[#244048]">Unit</span>
+              <input
+                type="text"
+                value={sandboxUnit}
+                onChange={(e) => setSandboxUnit(e.target.value)}
+                placeholder="%, mmol/mol..."
+                className="dh-input mt-1 w-full px-3 py-2.5 text-sm"
+              />
+            </label>
+          ) : (
+            <div className="hidden md:block" />
+          )}
+
+          <button
+            type="submit"
+            disabled={sandboxBusy}
+            className="dh-btn-gold px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
+          >
+            {sandboxBusy ? 'Testing...' : 'Test input'}
+          </button>
+        </form>
+
+        {sandboxResult && (
+          <div
+            className={`mt-4 rounded-2xl p-4 border flex items-start gap-3 vc-panel-reveal ${
+              sandboxResult.status === 'blocked'
+                ? 'bg-[#fef2f2] border-[#b42318]/25'
+                : sandboxResult.status === 'fixed'
+                  ? 'bg-[#eff8f7] border-[#0d9488]/25'
+                  : 'bg-[#eef4fb] border-[#1565a8]/25'
+            }`}
+          >
+            {sandboxResult.status === 'blocked' ? (
+              <ShieldAlert className="h-5 w-5 text-[#b42318] shrink-0 mt-0.5" />
+            ) : sandboxResult.status === 'fixed' ? (
+              <Wrench className="h-5 w-5 text-[#0f766e] shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 text-[#0f4c81] shrink-0 mt-0.5" />
+            )}
+            <div>
+              <p className="text-sm font-bold text-[#0c1f24]">{sandboxResult.headline}</p>
+              <p className="text-xs text-[#244048] mt-0.5">{sandboxResult.explanation}</p>
+            </div>
+          </div>
+        )}
+      </section>
 
       {loading && tests.length === 0 ? (
         <div className="dh-panel p-8 text-center text-sm text-[#566f76]">

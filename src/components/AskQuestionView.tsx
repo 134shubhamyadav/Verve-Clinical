@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { CalendarClock, CheckCircle2, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { CalendarClock, CheckCircle2, LockKeyhole, MessageSquare, RotateCcw, Search, Send, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type {
+  ChatQueryResponse,
   CoherentDashboardPayload,
   CustomQueryRequest,
   CustomQueryResponse,
@@ -28,6 +29,31 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
   const [isRunning, setIsRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<CustomQueryResponse | null>(null);
+  const [sessionCount, setSessionCount] = useState(0);
+
+  const [chatInput, setChatInput] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatQueryResponse[]>([]);
+
+  const EXAMPLE_QUESTIONS = [
+    'How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?',
+    'How many hypertension patients on lisinopril have systolic BP above 140 after starting?',
+    'How many patients with type 2 diabetes aged 88 to 95 have HbA1c above 14.5%?',
+    'List patient names and SSNs with diabetes',
+  ];
+
+  const sessionId = useMemo(() => {
+    const key = 'verve_query_session_id';
+    try {
+      const existing = window.sessionStorage.getItem(key);
+      if (existing) return existing;
+      const created = `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      window.sessionStorage.setItem(key, created);
+      return created;
+    } catch {
+      return 'browser-session';
+    }
+  }, []);
 
   const activeLab = queryOptions.labs.find((l) => l.value === labCode);
 
@@ -37,7 +63,7 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
     try {
       const res = await fetch('/api/query', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
         body: JSON.stringify(payload),
       });
       const json = (await res.json()) as CustomQueryResponse & { error?: string };
@@ -47,11 +73,56 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
         return;
       }
       setResult(json);
+      if (typeof json.sessionQueryCount === 'number') setSessionCount(json.sessionQueryCount);
     } catch {
       setErrorMsg('Unable to reach the server. Please try again.');
     } finally {
       setIsRunning(false);
     }
+  };
+
+  const resetSessionHistory = async () => {
+    try {
+      await fetch('/api/query/reset-history', {
+        method: 'POST',
+        headers: { 'x-session-id': sessionId },
+      });
+      setSessionCount(0);
+      setResult(null);
+      setErrorMsg(null);
+    } catch {
+      setErrorMsg('Could not reset session history.');
+    }
+  };
+
+  const askChatbot = async (rawText: string) => {
+    const question = rawText.trim();
+    if (question.length < 3) return;
+    setChatBusy(true);
+    setChatInput('');
+    try {
+      const res = await fetch('/api/chat-query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+        body: JSON.stringify({ question }),
+      });
+      const json = (await res.json()) as ChatQueryResponse & { error?: string };
+      if (!res.ok) {
+        setErrorMsg(json.error ?? 'Could not answer that sentence.');
+        return;
+      }
+      setChatMessages((prev) => [...prev, json]);
+      if (typeof json.sessionQueryCount === 'number') setSessionCount(json.sessionQueryCount);
+    } catch {
+      setErrorMsg('Unable to reach the server. Please try again.');
+    } finally {
+      setChatBusy(false);
+    }
+  };
+
+  const handleChatSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await askChatbot(chatInput);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -100,6 +171,67 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
       afterFirstMedOnly: true,
       minAge: 88,
       maxAge: 95,
+      useShiftedDates,
+    });
+  };
+
+  const applyPresetDifferencing = async () => {
+    // Runs Ages 0–90 (135 people), then Ages 0–88 (diff = 6 < 10) so the live guard blocks it!
+    setConditionCode('44054006');
+    setMedicine('any');
+    setLabCode('none');
+    setAfterFirstMedOnly(false);
+    setMinAge('0');
+    setMaxAge('90');
+    await fetch('/api/query/reset-history', { method: 'POST', headers: { 'x-session-id': sessionId } });
+    await fetch('/api/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-id': sessionId },
+      body: JSON.stringify({
+        conditionCode: '44054006',
+        medicine: 'any',
+        labCode: 'none',
+        labOperator: '>',
+        labThreshold: null,
+        afterFirstMedOnly: false,
+        minAge: 0,
+        maxAge: 90,
+        useShiftedDates: false,
+      }),
+    });
+    setMinAge('0');
+    setMaxAge('88');
+    await runSearch({
+      conditionCode: '44054006',
+      medicine: 'any',
+      labCode: 'none',
+      labOperator: '>',
+      labThreshold: null,
+      afterFirstMedOnly: false,
+      minAge: 0,
+      maxAge: 88,
+      useShiftedDates: false,
+    });
+  };
+
+  const applyPresetLisinopril = async () => {
+    setConditionCode('59621000');
+    setMedicine('lisinopril');
+    setLabCode('8480-6');
+    setLabOperator('>');
+    setLabThreshold('140');
+    setAfterFirstMedOnly(true);
+    setMinAge('18');
+    setMaxAge('120');
+    await runSearch({
+      conditionCode: '59621000',
+      medicine: 'lisinopril',
+      labCode: '8480-6',
+      labOperator: '>',
+      labThreshold: 140,
+      afterFirstMedOnly: true,
+      minAge: 18,
+      maxAge: 120,
       useShiftedDates,
     });
   };
@@ -201,6 +333,124 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
         </div>
       </section>
 
+      {/* Plain-English Sentence Chatbot */}
+      <section className="dh-panel p-6 sm:p-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="h-10 w-10 rounded-2xl bg-[#e3f4f2] text-[#0f766e] grid place-items-center shrink-0">
+              <MessageSquare className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-lg font-bold text-[#0c1f24]">Ask in plain English</h3>
+              <p className="text-sm text-[#566f76]">
+                Type any research question as a normal sentence. Runs 100% locally — no external AI APIs, no hallucinated numbers, and the same privacy &amp; differencing guards apply.
+              </p>
+            </div>
+          </div>
+          {chatMessages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setChatMessages([])}
+              className="text-xs font-semibold text-[#566f76] hover:text-[#0c1f24] shrink-0"
+            >
+              Clear chat
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {EXAMPLE_QUESTIONS.map((q) => (
+            <button
+              key={q}
+              type="button"
+              disabled={chatBusy}
+              onClick={() => void askChatbot(q)}
+              className="rounded-full bg-[#f0f7f7] hover:bg-[#e1f0ef] border border-[#0b6e75]/14 px-3.5 py-1.5 text-xs font-medium text-[#244048] text-left transition-colors disabled:opacity-50"
+            >
+              {q.length > 68 ? `${q.slice(0, 68)}…` : q}
+            </button>
+          ))}
+        </div>
+
+        {chatMessages.length > 0 && (
+          <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+            {chatMessages.map((msg, idx) => (
+              <div key={`${idx}-${msg.question.slice(0, 12)}`} className="space-y-2">
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#0f4c81] text-white px-4 py-2.5 text-sm">
+                    {msg.question}
+                  </div>
+                </div>
+                <div className="flex justify-start">
+                  <div
+                    className={`max-w-[90%] rounded-2xl rounded-tl-sm px-4 py-3 text-sm border ${
+                      msg.allowed
+                        ? 'bg-[#eff8f7] border-[#0d9488]/25 text-[#0c1f24]'
+                        : 'bg-[#fef2f2] border-[#b42318]/25 text-[#0c1f24]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      {msg.allowed ? (
+                        <CheckCircle2 className="h-4 w-4 text-[#0d9488] shrink-0 mt-0.5" />
+                      ) : (
+                        <ShieldAlert className="h-4 w-4 text-[#b42318] shrink-0 mt-0.5" />
+                      )}
+                      <div className="space-y-2">
+                        <p className="font-medium">
+                          {msg.allowed && msg.count !== null ? (
+                            <>
+                              <span className="text-xl font-bold tabular-nums text-[#0f766e] mr-2">
+                                {formatNumber(msg.count)}
+                              </span>
+                              <span>{msg.reply}</span>
+                            </>
+                          ) : (
+                            msg.reply
+                          )}
+                        </p>
+                        {msg.understoodTags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#566f76] self-center mr-0.5">
+                              Understood:
+                            </span>
+                            {msg.understoodTags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-full bg-white border border-[#0b6e75]/18 px-2.5 py-0.5 text-[11px] font-medium text-[#244048]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleChatSubmit} className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            placeholder="Ask a question, e.g. How many patients aged 18+ on metformin with diabetes have HbA1c above 5.7% after their first dose?"
+            className="dh-input flex-1 px-4 py-2.5 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={chatBusy || chatInput.trim().length < 3}
+            className="dh-btn-gold px-5 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
+          >
+            <Send className="h-4 w-4" />
+            {chatBusy ? 'Checking...' : 'Ask'}
+          </button>
+        </form>
+      </section>
+
       {/* Interactive Counts-Only Builder */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
         <form onSubmit={handleSubmit} className="dh-panel p-6 sm:p-7 space-y-5">
@@ -217,7 +467,15 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
                 onClick={applyPresetOfficial}
                 className="text-xs font-semibold text-[#0f766e] hover:text-[#0f4c81]"
               >
-                Load main question
+                Main question
+              </button>
+              <span className="text-[#566f76]">·</span>
+              <button
+                type="button"
+                onClick={applyPresetLisinopril}
+                className="text-xs font-semibold text-[#0f766e] hover:text-[#0f4c81]"
+              >
+                Hypertension + Lisinopril
               </button>
               <span className="text-[#566f76]">·</span>
               <button
@@ -225,7 +483,15 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
                 onClick={applyPresetNarrow}
                 className="text-xs font-semibold text-[#0f4c81] hover:text-[#0d9488]"
               >
-                Try too-narrow query
+                Too-narrow (&lt;10)
+              </button>
+              <span className="text-[#566f76]">·</span>
+              <button
+                type="button"
+                onClick={applyPresetDifferencing}
+                className="text-xs font-semibold text-[#b42318] hover:text-[#0f4c81]"
+              >
+                Test differencing block
               </button>
             </div>
           </div>
@@ -401,9 +667,27 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
             </div>
           ) : (
             <div className="mt-4 vc-panel-reveal space-y-4">
-              <div className="rounded-2xl bg-[#eef4fb] border border-[#1565a8]/25 p-5 text-center">
-                <LockKeyhole className="h-7 w-7 text-[#0f4c81] mx-auto" />
-                <p className="mt-2 text-lg font-bold text-[#0f4c81]">Hidden for privacy</p>
+              <div
+                className={`rounded-2xl p-5 text-center border ${
+                  result.blockedReason === 'differencing_risk'
+                    ? 'bg-[#fef2f2] border-[#b42318]/25'
+                    : 'bg-[#eef4fb] border-[#1565a8]/25'
+                }`}
+              >
+                {result.blockedReason === 'differencing_risk' ? (
+                  <ShieldAlert className="h-7 w-7 text-[#b42318] mx-auto" />
+                ) : (
+                  <LockKeyhole className="h-7 w-7 text-[#0f4c81] mx-auto" />
+                )}
+                <p
+                  className={`mt-2 text-lg font-bold ${
+                    result.blockedReason === 'differencing_risk' ? 'text-[#b42318]' : 'text-[#0f4c81]'
+                  }`}
+                >
+                  {result.blockedReason === 'differencing_risk'
+                    ? 'Differencing attack blocked'
+                    : 'Hidden for privacy'}
+                </p>
                 <p className="mt-1 text-sm text-[#244048]">{result.message}</p>
               </div>
               <p className="text-xs text-[#566f76]">
@@ -412,11 +696,23 @@ export function AskQuestionView({ data }: AskQuestionViewProps) {
             </div>
           )}
 
-          <div className="mt-5 pt-4 border-t border-[#0b6e75]/12 flex items-start gap-2.5 text-xs text-[#566f76]">
-            <ShieldCheck className="h-4 w-4 text-[#0d9488] shrink-0 mt-0.5" />
-            <span>
-              Individual patient rows cannot be viewed or downloaded anywhere on this website.
-            </span>
+          <div className="mt-5 pt-4 border-t border-[#0b6e75]/12 space-y-2.5 text-xs text-[#566f76]">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="h-4 w-4 text-[#0d9488] shrink-0 mt-0.5" />
+              <span>
+                Live differencing guard active ({sessionCount} saved {sessionCount === 1 ? 'query' : 'queries'} in this session). Overlapping queries isolating &lt; {privacy.minimumGroupSize} people are blocked automatically.
+              </span>
+            </div>
+            {sessionCount > 0 && (
+              <button
+                type="button"
+                onClick={resetSessionHistory}
+                className="text-xs font-semibold text-[#0f4c81] hover:text-[#0d9488] inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Clear session query history
+              </button>
+            )}
           </div>
         </aside>
       </div>

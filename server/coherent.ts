@@ -19,11 +19,12 @@ import type {
   ResearchQuestionAnswer,
   RunHistoryEntry,
 } from '../shared/types.ts';
-import { isPseudonymSecretFromEnv, pseudonymizeId, verifyZeroIdentifierLeakage } from './privacy.ts';
+import { getPseudonymSecret, isPseudonymSecretFromEnv, pseudonymizeId, verifyZeroIdentifierLeakage } from './privacy.ts';
 
 export const MINIMUM_GROUP_SIZE = 10;
 export const TYPE2_DIABETES_SNOMED = '44054006';
 export const HBA1C_LOINC = '4548-4';
+export const REFERENCE_DATE = new Date().toISOString().slice(0, 10);
 
 const PERSONAL_COLUMNS = new Set([
   'id',
@@ -123,7 +124,7 @@ export function extractCalendarDate(
   }
 
   const normalized = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  if (options.disallowFuture && normalized > '2026-12-28') {
+  if (options.disallowFuture && normalized > REFERENCE_DATE) {
     return { date: null, wasTimestamp, wasReformatted, error: `Future date "${normalized}"` };
   }
   return { date: normalized, wasTimestamp, wasReformatted };
@@ -153,15 +154,9 @@ export function shiftCalendarDate(isoDate: string, offsetDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
-let cachedEphemeralShiftSecret: string | null = null;
-
 /** Deterministic non-zero per-patient date shift between -180 and +180 days. */
 export function computePatientDateShift(rawPatientId: string): number {
-  const envSecret = process.env.PSEUDONYM_SECRET?.trim();
-  if (!envSecret && !cachedEphemeralShiftSecret) {
-    cachedEphemeralShiftSecret = crypto.randomBytes(32).toString('hex');
-  }
-  const secret = envSecret || (cachedEphemeralShiftSecret as string);
+  const { secret } = getPseudonymSecret();
   const digest = crypto.createHmac('sha256', secret).update(`shift:${rawPatientId.trim().toUpperCase()}`).digest();
   const mag = 1 + (digest.readUInt16BE(0) % 180);
   const sign = digest[2] % 2 === 0 ? 1 : -1;
@@ -466,7 +461,7 @@ export async function runCoherentFolderPipeline(options: RunFolderOptions): Prom
       const fakeId = pseudonymizeId(rawId);
       const shiftDays = computePatientDateShift(rawId);
       const shiftedBirth = shiftCalendarDate(dobRes.date, shiftDays);
-      const ageNow = calendarAgeOn(dobRes.date, '2026-12-27');
+      const ageNow = calendarAgeOn(dobRes.date, REFERENCE_DATE);
 
       patientsByRawId.set(rawId, {
         fakeId,
@@ -1012,12 +1007,11 @@ export async function runCoherentFolderPipeline(options: RunFolderOptions): Prom
   };
 }
 
-/** Evaluates a privacy-safe counts-only query; strictly refuses groups smaller than 10. */
-export function runCustomCohortQuery(
+export function evaluateCohortMatches(
   cohort: CompactCleanPatient[],
   req: CustomQueryRequest
-): CustomQueryResponse {
-  let matched = 0;
+): { matchedIds: Set<string>; description: string } {
+  const matchedIds = new Set<string>();
 
   for (const p of cohort) {
     if (req.conditionCode !== 'any' && !p.conditionCodes.includes(req.conditionCode)) {
@@ -1036,7 +1030,7 @@ export function runCustomCohortQuery(
     }
 
     const birth = req.useShiftedDates ? p.shiftedBirthDate : p.birthDate;
-    const refDate = firstMed ?? (req.useShiftedDates ? shiftCalendarDate('2026-12-27', p.shiftDays) : '2026-12-27');
+    const refDate = firstMed ?? (req.useShiftedDates ? shiftCalendarDate(REFERENCE_DATE, p.shiftDays) : REFERENCE_DATE);
     const age = calendarAgeOn(birth, refDate);
     if (age === null || age < req.minAge || age > req.maxAge) {
       continue;
@@ -1064,7 +1058,7 @@ export function runCustomCohortQuery(
       if (!hit) continue;
     }
 
-    matched += 1;
+    matchedIds.add(p.fakeId);
   }
 
   const descParts = [`Ages ${req.minAge}–${req.maxAge}`];
@@ -1074,14 +1068,26 @@ export function runCustomCohortQuery(
     descParts.push(`lab ${req.labCode} ${req.labOperator} ${req.labThreshold}${req.afterFirstMedOnly && req.medicine !== 'any' ? ' on a later day' : ''}`);
   }
 
+  return { matchedIds, description: descParts.join(' · ') };
+}
+
+/** Evaluates a privacy-safe counts-only query; strictly refuses groups smaller than 10. */
+export function runCustomCohortQuery(
+  cohort: CompactCleanPatient[],
+  req: CustomQueryRequest
+): CustomQueryResponse {
+  const { matchedIds, description } = evaluateCohortMatches(cohort, req);
+  const matched = matchedIds.size;
+
   if (matched < MINIMUM_GROUP_SIZE) {
     return {
       allowed: false,
       count: null,
       message: `Answer hidden for privacy: fewer than ${MINIMUM_GROUP_SIZE} people matched this question. Try making your search broader.`,
-      description: descParts.join(' · '),
+      description,
       dateMode: req.useShiftedDates ? 'shifted' : 'original',
       minimumGroupSize: MINIMUM_GROUP_SIZE,
+      blockedReason: 'small_group',
     };
   }
 
@@ -1089,9 +1095,58 @@ export function runCustomCohortQuery(
     allowed: true,
     count: matched,
     message: `${matched.toLocaleString('en-US')} people matched your question.`,
-    description: descParts.join(' · '),
+    description,
     dateMode: req.useShiftedDates ? 'shifted' : 'original',
     minimumGroupSize: MINIMUM_GROUP_SIZE,
+  };
+}
+
+/** Computes decision-sensitivity stats explaining why the official count is exact (e.g. > vs >=). */
+export function computeSensitivityAnalysis(cohort: CompactCleanPatient[]): {
+  strictLaterCount: number | null;
+  sameDayIncludedCount: number | null;
+  sameDayDifference: number;
+  allAgesCount: number | null;
+  under18Excluded: number;
+  earliestVsShiftedMatch: boolean;
+} {
+  let strictLater = 0;
+  let sameDayIncluded = 0;
+  let allAgesLater = 0;
+  let shiftedStrictLater = 0;
+
+  for (const p of cohort) {
+    if (!p.conditionCodes.includes(TYPE2_DIABETES_SNOMED)) continue;
+    const firstMet = p.firstMedDates.metformin;
+    if (!firstMet) continue;
+
+    const hba1cObs = p.obsByCode[HBA1C_LOINC] ?? [];
+    const hasLater = hba1cObs.some((o) => o.d > firstMet && o.v > 5.7);
+    const hasSameOrLater = hba1cObs.some((o) => o.d >= firstMet && o.v > 5.7);
+    if (hasLater) allAgesLater += 1;
+
+    const age = calendarAgeOn(p.birthDate, firstMet);
+    if (age !== null && age >= 18) {
+      if (hasLater) strictLater += 1;
+      if (hasSameOrLater) sameDayIncluded += 1;
+    }
+
+    const firstMetShift = p.firstShiftedMedDates.metformin;
+    if (firstMetShift) {
+      const shiftAge = calendarAgeOn(p.shiftedBirthDate, firstMetShift);
+      if (shiftAge !== null && shiftAge >= 18 && hba1cObs.some((o) => o.sd > firstMetShift && o.v > 5.7)) {
+        shiftedStrictLater += 1;
+      }
+    }
+  }
+
+  return {
+    strictLaterCount: strictLater < MINIMUM_GROUP_SIZE ? null : strictLater,
+    sameDayIncludedCount: sameDayIncluded < MINIMUM_GROUP_SIZE ? null : sameDayIncluded,
+    sameDayDifference: Math.max(0, sameDayIncluded - strictLater),
+    allAgesCount: allAgesLater < MINIMUM_GROUP_SIZE ? null : allAgesLater,
+    under18Excluded: Math.max(0, allAgesLater - strictLater),
+    earliestVsShiftedMatch: strictLater === shiftedStrictLater,
   };
 }
 
